@@ -1,0 +1,438 @@
+---
+title: "EEFE 530- Problem Set 2"
+subtitle: "Causal DAGs: Due 2/8/2026"
+author: "Chia-Chen Hsu"
+date: "DATE SUBMITTED"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-fold: true
+    code-tools: true
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+## Overview
+
+This assignment has **two parts**:
+
+1. **Research abstract + DAG (your proposed study)**  
+2. **Published paper DAG (existing study in a general-interest or top field journal)**
+
+For each part, you will:
+
+- State a **causal research question**
+- Provide a **DAG** (rendered in R or another tool)
+- **List all paths** between treatment and outcome (distinguish causal vs. non-causal/backdoor, collider, etc.)
+- **List all assumptions** implied by the DAG and identification claim
+- Identify **two plausible threats** to identification and provide **one diagnostic per threat**
+
+## Submission
+
+Submit a single rendered HTML (or PDF) plus your source `.qmd`.
+
+- If using GitHub Classroom: push your repo with the rendered output in the root 
+- Include any external files (figures, BibTeX) needed to render.
+
+---
+
+## Setup (R)
+
+::: callout-note
+You may use any software for the DAG (R, Stata, Python, draw.io, etc.). If you use non-R software, still include an exported image in your repo (e.g., `images/dag_part1.png`) and reference it below.
+:::
+
+```{r}
+#| label: setup
+#| include: true
+# Install if needed:
+#install.packages(c("dagitty","ggdag"))
+
+library(dagitty)
+library(ggdag)
+library(ggplot2)
+library(dplyr)
+```
+
+---
+
+#  Research Abstract + DAG (Your Study)
+
+## Research abstract 
+
+Write a concise abstract (150–250 words) that includes:
+
+- Context / motivation (2–3 sentences)
+- **Causal research question** (explicitly stated)
+- Treatment/exposure definition (**T**)
+- Outcome definition (**Y**)
+- Target population / setting
+- Proposed identification logic (high level)
+- Key threats (1–2 sentences)
+
+**Abstract text:**
+
+> *California became the first U.S. state to prohibit pet retailers from selling live animals—including dogs, cats, and rabbits—in 2019. This policy aims to curb the oversupply of commercially bred pets from large-scale breeding operations, commonly referred to as puppy mills, where animals are often raised under poor living conditions. Dogs originating from these facilities tend to experience worse health outcomes, imposing higher veterinary costs and welfare losses on owners, and may ultimately contribute to shelter congestion when surrendered or abandoned. Despite growing public concern, millions of dogs continue to enter U.S. shelters each year, with a substantial number dying before adoption. This study asks the causal question: Does banning retail pet sales improve dog welfare by reducing shelter intakes, lowering death rates, or increasing adoption rates? The treatment (T) is the implementation of California’s 2019 retail pet sales ban, while outcomes (Y) include state-level shelter dog intakes, adoption rates, and death rates. The target population consists of dogs housed in U.S. animal shelters and rescue organizations, with a focus on California relative to other states from 2016 to 2022. To identify the policy’s causal effect, the study employs a synthetic control design, constructing a counterfactual “Synthetic California” using pre-policy shelter outcomes and demographic characteristics from the American Community Survey and Shelter Animals Count data. Key threats to identification include contamination from sub-state pet shop bans in control states, which may attenuate estimated effects, and reliance on state-level aggregate outcomes that obscure heterogeneity and specific welfare mechanisms.*
+
+---
+
+## Variables and definitions
+
+Create a table that defines every node in your DAG.
+
+```{r}
+#| label: part1-variable-table
+part1_vars <- tibble::tribble(
+  ~node, ~name, ~type, ~measurement, ~timing,
+  "T", "Policy: retail pet sales ban (CA AB 485)", "binary","Indicator = 1 for California in years >= 2019 (policy effective), 0 otherwise (state-year panel)", "post (turns on in 2019)",
+  "Y", "Shelter outcomes (dog welfare proxies)","continuous", "State-year measures from Shelter Animals Count: total intakes, adoption rate, death rate", "post",
+  "C1", "Animal welfare awareness", "latent", "Not directly observed", "pre",
+  "C2", "Demographics / socio-economic characteristics","continuous", "ACS state-year variables", "pre",
+  "C3", "Pet demand / preferences", "latent", "Not directly observed", "pre",
+  "M1", "Retailer sales / availability through pet stores", "mediator (unobserved in current data)", "Not observed in current dataset; conceptual channel through which the ban reduces in-state retail acquisition", "post",
+)
+
+part1_vars
+
+```
+
+---
+
+## DAG
+
+### Option A: DAG in dagitty (recommended)
+
+Replace the DAG below with your structure.
+
+```{r}
+#| label: part1-dag
+# Example skeleton — replace with your nodes/arrows
+dag_part1 <- dagitty("
+dag {
+
+  T [exposure]
+  Y [outcome]
+
+  C1    
+  C2   
+  C3    
+  M1
+  
+  C1 -> T
+  C1 -> Y
+
+  C2 -> C3
+  C3 -> Y
+  C3 -> M1
+
+  T  -> Y
+  T  -> M1
+  M1 -> Y
+}
+")
+
+dag_part1
+
+```
+
+```{r}
+#| label: part1-dag-plot
+# You may change layout = "fr" to "circle", "tree", etc.
+ggdag(dag_part1, layout = "tree") +
+  theme_dag() +
+  ggtitle("DAG: Retail Pet Sales Ban and Shelter Outcomes") +
+  theme(
+    plot.title = element_text(hjust = 0.5)
+  )
+```
+
+
+## List all paths between T and Y
+
+List **all distinct paths** from **T** to **Y**. For each path, specify:
+
+- Path sequence (e.g., `T <- C1 -> Y`)
+- Type: causal / backdoor / collider path / other
+- Status under your proposed conditioning set (open/closed)
+
+### Path inventory (write-up)
+
+- Path 1: T -> Y
+Type: causal (direct effect)
+Status under proposed conditioning set: open
+
+- Path 2: T -> M1 -> Y
+Type: causal (mediated through retailer sales)
+Status under proposed conditioning set: open
+
+- Path 3: T <- C1 -> Y
+Type: backdoor (confounding by unobserved animal welfare awareness)
+Status under proposed conditioning set: open (cannot be blocked without observing/conditioning on C1)
+
+- Path 4: T -> M1 <- C3 -> Y
+Type: collider path (collider at M1 = Retailer Sales)
+Status under proposed conditioning set: closed (remains closed as long as we do not condition on M1 or its descendants)
+
+### (Optional) Use dagitty to enumerate implied independencies / adjustment sets
+
+```{r}
+#| label: part1-adjustment-sets
+adjustmentSets(dag_part1, exposure = "T", outcome = "Y")
+```
+
+```{r}
+#| label: part1-implied-cis
+impliedConditionalIndependencies(dag_part1)
+```
+
+---
+
+## Identification assumptions
+
+List assumptions needed for your causal claim. Include both:
+
+1. **DAG/structural assumptions** (arrows absent/present, no omitted common causes, correct time ordering)
+2. **Estimation/data assumptions** (measurement validity, overlap/positivity, SUTVA/no interference, etc.)
+
+### Assumptions
+
+- A1 (Correct causal structure / DAG validity):
+The retail pet sales ban affects shelter outcomes only through the direct policy channel and through retailer sales.
+
+
+- A2 (No omitted common causes of treatment and outcome beyond C1):
+Conditional on the unobserved animal welfare awareness captured by pre-treatment outcome trends and matched predictors, there are no additional unobserved variables that jointly affect policy adoption and shelter outcomes.
+
+
+- A3 (Correct time ordering / no anticipation):
+No anticipatory behavioral responses by shelters or consumers that materially affect outcomes prior to the policy’s effective date.
+
+
+- A4 (Overlap / positivity):
+A convex combination of control states exists such that pre-treatment shelter outcomes and demographic characteristics of treated California lie within the support of the donor pool, allowing construction of a valid synthetic control.
+
+
+- A5 (No interference / limited spillovers):
+ Policy adoption in California does not directly affect shelter outcomes in donor states through cross-state spillovers.
+---
+
+## Two plausible threats + one diagnostic per threat
+
+Provide **two realistic threats** to identification. For each threat:
+
+- Explain how it violates your DAG/assumptions
+- Describe the bias mechanism (which path opens / which node is misclassified)
+- Provide **one diagnostic** (placebo test, balance check, sensitivity analysis, negative control, bounding exercise, etc.)
+
+### Threat 1
+
+- **Threat:** Donor-pool contamination from sub-state (city/county) pet shop bans in control states. 
+- **Bias mechanism:** This violates A5 because some “control” states may be partially treated via local restrictions, so their shelter outcomes are underestimated.
+- **Diagnostic:** Leave-one-out / donor exclusion sensitivity test
+
+### Threat 2
+
+- **Threat:** Substitution toward online or out-of-state pet purchases following the retail sales ban.
+- **Bias mechanism:** Bias mechanism: This violates A1 by introducing an unobserved substitution channel that weakens the link between reduced in-state retail sales and shelter outcomes, attenuating the estimated policy effect.
+- **Diagnostic:** Compare post-policy changes in shelter intakes near state borders versus interior areas, or conduct sensitivity analysis assuming partial offset through substitution. 
+
+---
+
+# Published Paper DAG
+
+## Paper selection (citation + why it qualifies)
+
+Choose a paper published in a **general-interest journal** or **top field journal** (e.g., AER, QJE, JPE, REStud, AEJ, JEEM, JAERE, etc.).
+
+Your identification strategy **cannot** be:
+- Difference-in-differences (including event studies / staggered DID)
+- Randomized experiment (field/lab/natural randomization)
+- Regression discontinuity
+- Synthetic control / generalized synthetic control
+
+
+Acceptable examples (non-exhaustive): instrumental variables, selection-on-observables with strong design, regression with control function, structural model, front-door-type arguments, panel FE without DID logic, etc. (You must clearly justify.)
+
+### Citation (one of: APA, Chicago, or BibTeX)
+
+> *Jarvis, S., Deschenes, O., Jha, A., & Radford, A. D. (2025). The impact of air pollution on petcare utilization. Proceedings of the National Academy of Sciences, 122(40), e2504553122.*
+
+### Identification strategy (one paragraph)
+
+- What is the treatment/exposure (**T**) and outcome (**Y**)?
+- What is the primary source of identification?
+- Why is it **not** DID/RCT/RD/SC?
+
+The treatment (T) is ambient air pollution, measured by local PM2.5 concentrations, and the outcome (Y) is petcare utilization, proxied by veterinary visits and expenditures. Identification relies on an instrumental variables strategy that uses exogenous variation in pollution driven by meteorological conditions—specifically thermal inversions and wind patterns—which affect PM2.5 levels but plausibly influence veterinary care only through pet health. This approach addresses endogeneity from unobserved factors that jointly affect pollution exposure and petcare use. The strategy is not DID, RCT, RD, or synthetic control, as it does not rely on policy timing, random assignment, discontinuities, or constructed counterfactual units, but instead on quasi-random atmospheric variation.
+
+---
+
+## Variables and definitions
+
+```{r}
+#| label: part2-variable-table
+part2_vars <- tibble::tribble(
+  ~node, ~name, ~type, ~measurement, ~timing, ~in_paper,
+  "T",  "Ambient air pollution exposure (PM2.5)", "continuous", "Daily regional PM2.5, measured from nearby monitors and aggregated to NUTS3; preferred measure is a 7-day rolling average","post","Yes",
+  "Y",  "Petcare utilization", "count","Daily count of veterinary visits in a NUTS3 region", "post", "Yes",
+  "Z",  "Meteorological instruments","instrument", "Thermal inversion events and wind direction","pre","Yes",
+  "C1", "Weather conditions (direct confounders of health and care-seeking)","confounder","Daily precipitation and temperature bins", "post","Yes",
+  "C2", "Time-invariant regional factors","confounder (absorbed by FE)","NUTS3 region fixed effects","pre","Yes",
+  "C3", "Common time shocks / seasonality", "confounder (absorbed by FE)", "Day-of-sample fixed effects capturing nationwide time-varying factors common across regions","post","Yes",
+  "M1",  "Pet health shock","mediator (latent)","Not directly observed","post","No"
+)
+
+part2_vars
+```
+
+---
+
+## DAG
+
+### dagitty version
+
+```{r}
+#| label: part2-dag
+# Replace with the paper's assumed causal structure
+dag_part2 <- dagitty("
+dag {
+  T [exposure]
+  Y [outcome]
+
+  Z
+  C1
+  C2
+  C3
+  M1
+
+  Z  -> T
+
+  T  -> M1
+  M1 -> Y
+
+  C1 -> Z
+  C1 -> T
+  C1 -> Y
+  
+  C2 -> T
+  C2 -> Y
+
+  C3 -> T
+  C3 -> Y
+
+}
+")
+
+dag_part2
+```
+
+
+
+```{r}
+#| label: part2-dag-plot
+ggdag(dag_part2, layout = "fr") +
+  theme_dag()
+```
+
+---
+
+## List all paths between T and Y
+
+### Path inventory (write-up)
+
+- Path 1: T -> M1 -> Y
+Type: causal (mediated)
+Status: open (causal path; not blocked)
+
+- Path 2: T <- C1 -> Y
+Type: backdoor (weather confounding)
+Status: closed by conditioning on C1
+
+- Path 3: T <- C2 -> Y
+Type: backdoor (time-invariant regional confounding)
+Status: closed by conditioning on C2 (region FE)
+
+- Path 4: T <- C3 -> Y
+Type: backdoor (common time shocks/seasonality)
+Status: closed by conditioning on C3 (day/time FE)
+
+If the paper uses **IV**, explicitly identify:
+- All backdoor paths blocked by the instrument logic (or not relevant)
+- Exclusion restriction representation (which arrow is assumed absent)
+- Any potential violations (e.g., `Z -> Y` direct, or `Z <- U -> Y`)
+
+
+- Backdoor paths:
+All backdoor paths between T and Y operate through weather, regional, or time-varying factors (C1, C2, C3) and are closed by conditioning on these controls and fixed effects.
+
+- Exclusion restriction:
+The exclusion restriction is represented by the absence of a direct arrow Z -> Y; the instrument affects petcare utilization only through PM2.5.
+
+- Potential violations:
+Violations may arise if meteorological instruments directly affect petcare utilization (Z -> Y) or if weather is imperfectly controlled, leaving residual correlation between Z and Y.
+---
+
+## Identification assumptions (paper-specific)
+
+List the assumptions required for the paper’s identification strategy. Examples:
+
+- Selection-on-observables: conditional ignorability given X, correct functional form, overlap
+- IV: relevance, exclusion restriction, monotonicity (if LATE), independence
+- Control function: correct first stage and error structure
+- Structural: correct model specification, equilibrium conditions, etc.
+
+### Assumptions (bulleted)
+
+
+- A1 (Instrument relevance):
+Meteorological instruments generate sufficient exogenous variation in local PM2.5 concentrations.
+
+- A2 (Exclusion restriction):
+Conditional on weather controls and region and time fixed effects, the instruments affect petcare utilization only through PM2.5 (no direct Z -> Y path).
+
+- A3 (Instrument independence):
+After controlling for weather and region/time fixed effects, the instruments are independent of unobserved determinants of petcare utilization.
+
+- A4 (Confounding control via fixed effects):
+Weather conditions and region and time fixed effects jointly account for the main observed confounders affecting both pollution exposure and petcare utilization.
+
+- A5 (Monotonicity / LATE):
+The instruments shift PM2.5 in the same direction across units, supporting a local average treatment effect interpretation.
+
+- A6 (SUTVA / no interference):
+Pollution exposure in one region does not directly affect petcare utilization in other regions.
+---
+
+## Two plausible threats + one diagnostic per threat
+
+### Threat 1
+
+- **Threat:** Unobserved baseline pet health and heterogeneous owner responsiveness to pet health. 
+- **Bias mechanism:** If pets differ in unobserved baseline health, and owners’ decisions to seek veterinary care are differentially sensitive to these health conditions, then PM2.5-induced health shocks may translate into utilization differently across households. This creates residual endogeneity in the T -> Y relationship through unobserved health heterogeneity not fully captured by fixed effects, potentially biasing IV estimates.
+- **Diagnostic:** Estimate heterogeneous effects by visit type or condition category; stronger effects in pollution-sensitive conditions support the health-shock channel rather than baseline health differences.
+
+### Threat 2
+
+- **Threat:** Border effects and cross-region sorting of veterinary visits.
+- **Bias mechanism:** If pet owners living near regional borders seek veterinary care in neighboring regions, measured petcare utilization may not correspond to local pollution exposure. This spatial mismatch weakens the link between T and Y and can bias estimates, particularly if border areas differ systematically in pollution or access to veterinary services.
+- **Diagnostic:** Exclude regions near administrative borders or conduct robustness checks restricting the sample to interior regions and compare IV estimates to assess sensitivity to cross-border care-seeking.
+
+---
+
+Diagnostic: 
+# Final checklist
+
+Before submitting, confirm you included:
+
+- [ ] Part 1 abstract with explicit causal question and estimand  
+- [ ] Part 1 DAG (rendered)  
+- [ ] Part 1 path list + assumptions + 2 threats + diagnostics  
+- [ ] Part 2 paper citation and identification description (not DID/RCT/RD/SC)  
+- [ ] Part 2 DAG (rendered)  
+- [ ] Part 2 path list + assumptions + 2 threats + diagnostics  
+- [ ] Repo renders without errors  
+
